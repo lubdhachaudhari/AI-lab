@@ -1,163 +1,42 @@
-/*
- * Problem 18: Airline Crew Assignment using CSP
- * Description:
- *   Assigns eligible pilot + cabin crew combinations (domains) to flights (variables).
- *   Constraints:
- *     1) Crew members must be qualified for the flight type.
- *     2) Same crew member cannot be assigned to overlapping flights.
- *     3) Crew availability and maximum duty-hour restrictions are respected.
- */
-
+// Q18: Airline Crew Assignment using CSP
 #include <iostream>
-#include <vector>
-#include <string>
-
 using namespace std;
 
-struct CrewMember {
-    string name;
-    string role; // "Pilot" or "Cabin"
-    bool intlQualified;
-    int maxDutyHours;
-};
+string pilot[3] = {"P_Arjun(Intl)", "P_Meera(Dom)", "P_Rohan(Intl)"};
+string cabin[3] = {"C_Sana(Intl)", "C_Vikram(Dom)", "C_Neha(Intl)"};
+bool pIntl[3] = {1, 0, 1}, cIntl[3] = {1, 0, 1};
+int pMax[3] = {10, 8, 9}, cMax[3] = {10, 8, 9};
 
-struct Flight {
-    string code;
-    int startHour;
-    int endHour;
-    bool isInternational;
-};
+int fStart[4] = {8, 10, 14, 15}, fEnd[4] = {12, 13, 18, 18};
+bool fIntl[4] = {1, 0, 1, 0};
+int asgP[4], asgC[4], pHrs[3] = {0}, cHrs[3] = {0};
 
-struct CrewCombo {
-    int pilotIdx;
-    int cabinIdx;
-};
-
-bool flightsOverlap(const Flight& a, const Flight& b) {
-    return !(a.endHour <= b.startHour || b.endHour <= a.startHour);
-}
-
-bool solveCrewCSP(int fIdx, const vector<Flight>& flights, const vector<CrewMember>& crew,
-                  const vector<vector<CrewCombo>>& domains, vector<CrewCombo>& assign,
-                  vector<int>& dutyHours) {
-    if (fIdx == (int)flights.size()) return true;
-
-    for (size_t d = 0; d < domains[fIdx].size(); d++) {
-        CrewCombo cand = domains[fIdx][d];
-        int dur = flights[fIdx].endHour - flights[fIdx].startHour;
-
-        // Check duty-hour restrictions
-        if (dutyHours[cand.pilotIdx] + dur > crew[cand.pilotIdx].maxDutyHours) continue;
-        if (dutyHours[cand.cabinIdx] + dur > crew[cand.cabinIdx].maxDutyHours) continue;
-
-        // Check overlap with previously assigned flights
-        bool overlap = false;
-        for (int prev = 0; prev < fIdx; prev++) {
-            if (flightsOverlap(flights[fIdx], flights[prev])) {
-                if (assign[prev].pilotIdx == cand.pilotIdx || assign[prev].cabinIdx == cand.cabinIdx) {
-                    overlap = true;
-                    break;
-                }
+bool solve(int f) {
+    if (f == 4) return true;
+    int dur = fEnd[f] - fStart[f];
+    for (int p = 0; p < 3; p++) {
+        if ((fIntl[f] && !pIntl[p]) || pHrs[p] + dur > pMax[p]) continue;
+        for (int c = 0; c < 3; c++) {
+            if ((fIntl[f] && !cIntl[c]) || cHrs[c] + dur > cMax[c]) continue;
+            bool clash = false;
+            for (int prev = 0; prev < f; prev++) {
+                if (!(fEnd[f] <= fStart[prev] || fEnd[prev] <= fStart[f]))
+                    if (asgP[prev] == p || asgC[prev] == c) clash = true;
             }
+            if (clash) continue;
+            asgP[f] = p; asgC[f] = c; pHrs[p] += dur; cHrs[c] += dur;
+            if (solve(f + 1)) return true;
+            pHrs[p] -= dur; cHrs[c] -= dur;
         }
-        if (overlap) continue;
-
-        assign[fIdx] = cand;
-        dutyHours[cand.pilotIdx] += dur;
-        dutyHours[cand.cabinIdx] += dur;
-
-        if (solveCrewCSP(fIdx + 1, flights, crew, domains, assign, dutyHours)) return true;
-
-        dutyHours[cand.pilotIdx] -= dur;
-        dutyHours[cand.cabinIdx] -= dur;
     }
     return false;
 }
 
 int main() {
-    cout << "====================================================\n";
-    cout << " Q18: Airline Crew Assignment (CSP)\n";
-    cout << "====================================================\n";
-    cout << "1. Use built-in airline flights & crew data\n";
-    cout << "2. Enter custom flight count (uses crew pool)\n";
-    cout << "Enter choice (1 or 2): ";
-
-    int choice;
-    while (!(cin >> choice) || (choice != 1 && choice != 2)) {
-        cin.clear();
-        cin.ignore(10000, '\n');
-        cout << "Invalid choice. Enter 1 or 2: ";
-    }
-
-    vector<CrewMember> crew = {
-        {"Capt_Arjun",  "Pilot", true,  10},
-        {"Capt_Meera",  "Pilot", false, 8},
-        {"Capt_Rohan",  "Pilot", true,  9},
-        {"Crew_Sana",   "Cabin", true,  10},
-        {"Crew_Vikram", "Cabin", false, 8},
-        {"Crew_Neha",   "Cabin", true,  9}
-    };
-
-    vector<Flight> flights;
-    if (choice == 1) {
-        flights = {
-            {"AI-101", 8,  12, true},
-            {"AI-202", 10, 13, false},
-            {"AI-303", 14, 18, true},
-            {"AI-404", 15, 18, false}
-        };
-    } else {
-        int k;
-        cout << "Enter number of flights: ";
-        while (!(cin >> k) || k < 1) {
-            cin.clear();
-            cin.ignore(10000, '\n');
-            cout << "Invalid input: ";
-        }
-        flights.resize(k);
-        for (int i = 0; i < k; i++) {
-            int intl;
-            cout << "Flight " << i + 1 << " code, startHour, endHour, international(1/0): ";
-            cin >> flights[i].code >> flights[i].startHour >> flights[i].endHour >> intl;
-            flights[i].isInternational = (intl != 0);
-        }
-    }
-
-    // Build eligible crew combination domains per flight based on qualification
-    int F = (int)flights.size();
-    vector<vector<CrewCombo>> domains(F);
-    for (int f = 0; f < F; f++) {
-        for (size_t p = 0; p < crew.size(); p++) {
-            if (crew[p].role != "Pilot") continue;
-            if (flights[f].isInternational && !crew[p].intlQualified) continue;
-            for (size_t c = 0; c < crew.size(); c++) {
-                if (crew[c].role != "Cabin") continue;
-                if (flights[f].isInternational && !crew[c].intlQualified) continue;
-                domains[f].push_back({(int)p, (int)c});
-            }
-        }
-    }
-
-    vector<CrewCombo> assign(F, {-1, -1});
-    vector<int> dutyHours(crew.size(), 0);
-    bool solved = solveCrewCSP(0, flights, crew, domains, assign, dutyHours);
-
-    cout << "\n--- CSP Crew Assignment Result ---\n";
-    cout << "Valid Solution Found: " << (solved ? "YES" : "NO") << "\n";
-    if (solved) {
-        for (int f = 0; f < F; f++) {
-            cout << "  Flight " << flights[f].code << " [" << flights[f].startHour << ":00-"
-                 << flights[f].endHour << ":00, " << (flights[f].isInternational ? "Intl" : "Domestic")
-                 << "] -> Pilot: " << crew[assign[f].pilotIdx].name
-                 << ", Cabin: " << crew[assign[f].cabinIdx].name << "\n";
-        }
-        cout << "\nDuty Hours Used:\n";
-        for (size_t i = 0; i < crew.size(); i++) {
-            cout << "  " << crew[i].name << ": " << dutyHours[i] << "/" << crew[i].maxDutyHours << " hrs\n";
-        }
-    } else {
-        cout << "No valid crew assignment satisfies qualification, overlap, and duty-hour constraints.\n";
-    }
-
+    int dummy; cout << "Press 1 to solve Airline Crew CSP: "; cin >> dummy;
+    bool ok = solve(0);
+    cout << "Valid Solution Found: " << (ok ? "YES" : "NO") << "\n";
+    if (ok) for (int f = 0; f < 4; f++)
+        cout << "Flight AI-" << (f+1)*100 << " -> " << pilot[asgP[f]] << ", " << cabin[asgC[f]] << "\n";
     return 0;
 }

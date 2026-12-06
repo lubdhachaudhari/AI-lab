@@ -1,127 +1,47 @@
-/*
- * Problem 41: Municipal Water Distribution Optimization using PSO
- * Description:
- *   Supplies water to 5 residential areas through 5 pumped pipelines.
- *   Each particle represents water flow allocations [f1..f5] (kL/hr).
- *   Minimizes total pumping energy while meeting minimum residential demands
- *   and respecting pipeline capacities.
- */
-
+// Q41: Municipal Water Distribution Optimization using PSO
 #include <iostream>
 #include <vector>
 #include <cmath>
 #include <cstdlib>
-#include <iomanip>
-
 using namespace std;
 
-const int N_AREAS = 5;
+double dem[5]={40,55,35,65,50}, cap[5]={80,90,75,100,85}, pCost[5]={1.2,1.5,1.1,1.8,1.4};
+double rnd() { return (double)rand() / RAND_MAX; }
 
-double rand01() { return (double)rand() / RAND_MAX; }
-
-double evalWaterPSO(const vector<double>& flow, const double demand[N_AREAS],
-                    const double cap[N_AREAS], const double pumpCost[N_AREAS],
-                    double& pureEnergy, int& viol) {
-    pureEnergy = 0.0;
-    viol = 0;
-    double penalty = 0.0;
-    for (int i = 0; i < N_AREAS; i++) {
-        // Pumping energy increases quadratically with flow rate (friction head loss)
-        pureEnergy += pumpCost[i] * flow[i] + 0.02 * flow[i] * flow[i];
-        if (flow[i] < demand[i]) {
-            viol++;
-            penalty += (demand[i] - flow[i]) * 100.0;
-        }
-        if (flow[i] > cap[i]) {
-            viol++;
-            penalty += (flow[i] - cap[i]) * 100.0;
-        }
+double evalWater(const vector<double>& f, double& en, int& viol) {
+    en = 0; viol = 0; double pen = 0;
+    for (int i=0; i<5; i++) {
+        en += pCost[i]*f[i] + 0.02*f[i]*f[i];
+        if (f[i] < dem[i]) { viol++; pen += (dem[i]-f[i])*100; }
+        if (f[i] > cap[i]) { viol++; pen += (f[i]-cap[i])*100; }
     }
-    return pureEnergy + penalty;
+    return en + pen;
 }
 
 int main() {
     srand(42);
-    cout << "====================================================\n";
-    cout << " Q41: Water Distribution Optimization (PSO)\n";
-    cout << "====================================================\n";
-    cout << "1. Use built-in 5 residential area demands\n";
-    cout << "2. Enter custom water demands (kL/hr) for 5 areas\n";
-    cout << "Enter choice (1 or 2): ";
+    int iters; cout << "Enter PSO iterations (or 1 for 80): "; cin >> iters; if (iters <= 1) iters = 80;
+    const int SW = 25;
+    vector<vector<double>> x(SW, vector<double>(5)), v(SW, vector<double>(5)), pb(SW, vector<double>(5));
+    vector<double> pbF(SW), gb(5); double gbF=1e9, gbE=0; int gbV=0;
 
-    int choice;
-    while (!(cin >> choice) || (choice != 1 && choice != 2)) {
-        cin.clear();
-        cin.ignore(10000, '\n');
-        cout << "Invalid choice. Enter 1 or 2: ";
+    for (int i=0; i<SW; i++) {
+        for (int d=0; d<5; d++) { x[i][d]=rnd()*cap[d]; v[i][d]=rnd()*10-5; pb[i][d]=x[i][d]; }
+        double e=0; int vl=0; pbF[i]=evalWater(x[i], e, vl);
+        if (pbF[i]<gbF) { gbF=pbF[i]; gb=x[i]; gbE=e; gbV=vl; }
     }
-
-    double demand[N_AREAS] = {40, 55, 35, 65, 50};
-    double cap[N_AREAS]    = {80, 90, 75, 100, 85};
-    double pumpCost[N_AREAS] = {1.2, 1.5, 1.1, 1.8, 1.4};
-
-    if (choice == 2) {
-        for (int i = 0; i < N_AREAS; i++) {
-            cout << "Demand for Area " << (i + 1) << " (max cap " << cap[i] << "): ";
-            while (!(cin >> demand[i]) || demand[i] < 0 || demand[i] > cap[i]) {
-                cin.clear();
-                cin.ignore(10000, '\n');
-                cout << "Invalid demand (0 to " << cap[i] << "): ";
+    for (int it=1; it<=iters; it++) {
+        for (int i=0; i<SW; i++) {
+            for (int d=0; d<5; d++) {
+                v[i][d] = 0.7*v[i][d] + 1.5*rnd()*(pb[i][d]-x[i][d]) + 1.5*rnd()*(gb[d]-x[i][d]);
+                x[i][d] = max(0.0, min(cap[d], x[i][d] + v[i][d]));
             }
+            double e=0; int vl=0; double f = evalWater(x[i], e, vl);
+            if (f < pbF[i]) { pbF[i]=f; pb[i]=x[i]; if (f<gbF) { gbF=f; gb=x[i]; gbE=e; gbV=vl; } }
         }
+        if (it % 20 == 0 || it == iters) cout << "Iter " << it << " | Pumping Energy: " << gbE << " kWh\n";
     }
-
-    const int SWARM = 30, MAX_ITER = 100;
-    vector<vector<double>> pos(SWARM, vector<double>(N_AREAS));
-    vector<vector<double>> vel(SWARM, vector<double>(N_AREAS));
-    vector<vector<double>> pBest(SWARM, vector<double>(N_AREAS));
-    vector<double> pBestFit(SWARM);
-    vector<double> gBest(N_AREAS);
-    double gBestFit = 1e18, gEnergy = 0;
-    int gViol = 0;
-
-    for (int i = 0; i < SWARM; i++) {
-        for (int d = 0; d < N_AREAS; d++) {
-            pos[i][d] = rand01() * cap[d];
-            vel[i][d] = (rand01() * 2.0 - 1.0) * 5.0;
-            pBest[i][d] = pos[i][d];
-        }
-        double e = 0; int v = 0;
-        pBestFit[i] = evalWaterPSO(pos[i], demand, cap, pumpCost, e, v);
-        if (pBestFit[i] < gBestFit) { gBestFit = pBestFit[i]; gBest = pos[i]; gEnergy = e; gViol = v; }
-    }
-
-    cout << "\nInitial gBest Pumping Energy: " << fixed << setprecision(2) << gEnergy
-         << " kWh (Violations = " << gViol << ")\n\n";
-
-    for (int it = 1; it <= MAX_ITER; it++) {
-        for (int i = 0; i < SWARM; i++) {
-            for (int d = 0; d < N_AREAS; d++) {
-                vel[i][d] = 0.7 * vel[i][d] + 1.5 * rand01() * (pBest[i][d] - pos[i][d])
-                                            + 1.5 * rand01() * (gBest[d] - pos[i][d]);
-                pos[i][d] += vel[i][d];
-                if (pos[i][d] < 0) { pos[i][d] = 0; vel[i][d] = 0; }
-                if (pos[i][d] > cap[d]) { pos[i][d] = cap[d]; vel[i][d] = 0; }
-            }
-            double e = 0; int v = 0;
-            double fit = evalWaterPSO(pos[i], demand, cap, pumpCost, e, v);
-            if (fit < pBestFit[i]) {
-                pBestFit[i] = fit; pBest[i] = pos[i];
-                if (fit < gBestFit) { gBestFit = fit; gBest = pos[i]; gEnergy = e; gViol = v; }
-            }
-        }
-        if (it == 1 || it % 20 == 0 || it == MAX_ITER) {
-            cout << "Iter " << setw(3) << it << " | gBest Energy: " << fixed << setprecision(2)
-                 << gEnergy << " kWh | Violations: " << gViol << "\n";
-        }
-    }
-
-    cout << "\n=== Energy-Efficient Water Distribution Plan ===\n";
-    for (int d = 0; d < N_AREAS; d++) {
-        cout << "  Area " << (d + 1) << ": Flow = " << fixed << setprecision(2) << gBest[d]
-             << " kL/hr (Demand=" << demand[d] << ", Cap=" << cap[d] << ")\n";
-    }
-    cout << "Total Pumping Energy: " << gEnergy << " kWh\n";
-
+    for (int d=0; d<5; d++) cout << "Area " << d+1 << ": " << gb[d] << " kL/hr (dem=" << dem[d] << ")\n";
+    cout << "Total Pumping Energy: " << gbE << " kWh (Violations=" << gbV << ")\n";
     return 0;
 }

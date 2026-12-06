@@ -1,124 +1,33 @@
-/*
- * Problem 15: Classroom Allocation System using CSP
- * Description:
- *   Models courses as variables and available classrooms as domains.
- *   Constraints:
- *     1) Classroom seating capacity >= course student strength.
- *     2) No classroom is allocated to more than one course simultaneously.
- *   Note on built-in scenario:
- *     5 classrooms and 6 simultaneous courses cannot all be assigned uniquely
- *     (by the pigeonhole principle), so the CSP solver accurately detects and
- *     reports that no valid allocation exists. Custom mode also lets you test
- *     any number of rooms and courses (e.g., 6 rooms, 6 courses).
- */
-
+// Q15: University Classroom Allocation using CSP
 #include <iostream>
 #include <vector>
-#include <string>
-
 using namespace std;
 
-bool backtrackClassroom(int courseIdx, int numCourses, int numRooms,
-                        const vector<int>& courseSize, const vector<int>& roomCap,
-                        vector<int>& assignment, vector<bool>& roomUsed) {
-    if (courseIdx == numCourses) return true;
-
-    for (int r = 0; r < numRooms; r++) {
-        // Check capacity and all-different constraints
-        if (!roomUsed[r] && roomCap[r] >= courseSize[courseIdx]) {
-            roomUsed[r] = true;
-            assignment[courseIdx] = r;
-            if (backtrackClassroom(courseIdx + 1, numCourses, numRooms, courseSize, roomCap, assignment, roomUsed)) {
-                return true;
-            }
-            assignment[courseIdx] = -1;
-            roomUsed[r] = false;
+bool solve(int i, int nC, int nR, const vector<int>& sz, const vector<int>& cap, vector<int>& asg, vector<bool>& used) {
+    if (i == nC) return true;
+    for (int r = 0; r < nR; r++) {
+        if (!used[r] && cap[r] >= sz[i]) {
+            used[r] = true; asg[i] = r;
+            if (solve(i + 1, nC, nR, sz, cap, asg, used)) return true;
+            used[r] = false;
         }
     }
     return false;
 }
 
 int main() {
-    cout << "====================================================\n";
-    cout << " Q15: Classroom Allocation System (CSP)\n";
-    cout << "====================================================\n";
-    cout << "1. Run exact problem scenario (5 classrooms, 6 simultaneous courses)\n";
-    cout << "2. Run solvable sample (5 classrooms, 5 simultaneous courses)\n";
-    cout << "3. Enter custom classrooms and courses\n";
-    cout << "Enter choice (1, 2, or 3): ";
+    int mode;
+    cout << "Classroom CSP (1=5 Rooms & 6 Courses, 2=5 Rooms & 5 Courses): ";
+    if (!(cin >> mode) || (mode != 1 && mode != 2)) { cout << "Invalid.\n"; return 1; }
 
-    int choice;
-    while (!(cin >> choice) || choice < 1 || choice > 3) {
-        cin.clear();
-        cin.ignore(10000, '\n');
-        cout << "Invalid choice. Enter 1, 2, or 3: ";
-    }
+    vector<int> cap = {40, 50, 60, 70, 80};
+    vector<int> sz = (mode == 1) ? vector<int>{35, 45, 55, 65, 75, 30} : vector<int>{35, 45, 55, 65, 75};
+    int nC = sz.size(), nR = cap.size();
+    vector<int> asg(nC, -1); vector<bool> used(nR, false);
 
-    int numRooms = 0, numCourses = 0;
-    vector<string> roomNames, courseNames;
-    vector<int> roomCap, courseSize;
-
-    if (choice == 1) {
-        numRooms = 5;
-        roomNames = {"Room_101", "Room_102", "Room_103", "Room_104", "Room_105"};
-        roomCap   = {40, 50, 60, 70, 80};
-
-        numCourses = 6;
-        courseNames = {"CS101", "CS102", "CS103", "CS104", "CS105", "CS106"};
-        courseSize  = {35, 45, 55, 65, 75, 30};
-    } else if (choice == 2) {
-        numRooms = 5;
-        roomNames = {"Room_101", "Room_102", "Room_103", "Room_104", "Room_105"};
-        roomCap   = {40, 50, 60, 70, 80};
-
-        numCourses = 5;
-        courseNames = {"CS101", "CS102", "CS103", "CS104", "CS105"};
-        courseSize  = {35, 45, 55, 65, 75};
-    } else {
-        cout << "Enter number of classrooms: ";
-        while (!(cin >> numRooms) || numRooms < 1) {
-            cin.clear();
-            cin.ignore(10000, '\n');
-            cout << "Invalid input: ";
-        }
-        roomNames.resize(numRooms);
-        roomCap.resize(numRooms);
-        for (int i = 0; i < numRooms; i++) {
-            cout << "Classroom " << i + 1 << " name and seating capacity: ";
-            cin >> roomNames[i] >> roomCap[i];
-        }
-
-        cout << "Enter number of simultaneous courses: ";
-        while (!(cin >> numCourses) || numCourses < 1) {
-            cin.clear();
-            cin.ignore(10000, '\n');
-            cout << "Invalid input: ";
-        }
-        courseNames.resize(numCourses);
-        courseSize.resize(numCourses);
-        for (int i = 0; i < numCourses; i++) {
-            cout << "Course " << i + 1 << " name and student strength: ";
-            cin >> courseNames[i] >> courseSize[i];
-        }
-    }
-
-    vector<int> assignment(numCourses, -1);
-    vector<bool> roomUsed(numRooms, false);
-    bool solved = backtrackClassroom(0, numCourses, numRooms, courseSize, roomCap, assignment, roomUsed);
-
-    cout << "\n--- CSP Classroom Allocation Result ---\n";
-    cout << "Valid Solution Found: " << (solved ? "YES" : "NO") << "\n";
-    if (solved) {
-        for (int i = 0; i < numCourses; i++) {
-            int r = assignment[i];
-            cout << "  " << courseNames[i] << " (" << courseSize[i] << " students) -> "
-                 << roomNames[r] << " (capacity " << roomCap[r] << ")\n";
-        }
-    } else {
-        cout << "Reason: Constraints cannot be satisfied (" << numCourses
-             << " simultaneous courses with " << numRooms
-             << " unique classrooms / capacity limits).\n";
-    }
-
+    bool ok = solve(0, nC, nR, sz, cap, asg, used);
+    cout << "Valid Solution Found: " << (ok ? "YES" : "NO") << "\n";
+    if (ok) for (int i = 0; i < nC; i++) cout << "Course " << i+1 << " (" << sz[i] << ") -> Room " << asg[i]+1 << " (cap " << cap[asg[i]] << ")\n";
+    else cout << "Unsatisfiable: " << nC << " simultaneous courses cannot fit uniquely in " << nR << " rooms.\n";
     return 0;
 }

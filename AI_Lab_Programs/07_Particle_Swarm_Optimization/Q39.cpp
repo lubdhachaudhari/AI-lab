@@ -1,109 +1,49 @@
-/*
- * Problem 39: Economic Load Dispatch using PSO
- * Description:
- *   5 power generators with min/max capacity bounds and quadratic cost curves.
- *   Each particle represents power outputs [P1, P2, P3, P4, P5].
- *   Minimizes total generation cost while satisfying the electricity demand.
- */
-
+// Q39: Economic Load Dispatch using PSO (5 Generators)
 #include <iostream>
 #include <vector>
 #include <cmath>
 #include <cstdlib>
-#include <iomanip>
-
 using namespace std;
 
-const int N_GEN = 5;
+double pMin[5]={50,40,60,30,50}, pMax[5]={200,180,250,150,220};
+double ca[5]={0.008,0.01,0.006,0.012,0.007}, cb[5]={7,6.5,7.5,6,7.2}, cc[5]={100,120,150,90,110};
+double rnd() { return (double)rand() / RAND_MAX; }
 
-struct Gen {
-    double pMin, pMax, a, b, c;
-};
-
-double rand01() { return (double)rand() / RAND_MAX; }
-
-double evalELD(const vector<double>& P, const vector<Gen>& gens, double demand, double& cost, double& totalP) {
-    cost = 0.0;
-    totalP = 0.0;
-    for (int i = 0; i < N_GEN; i++) {
-        totalP += P[i];
-        cost += gens[i].a * P[i] * P[i] + gens[i].b * P[i] + gens[i].c;
-    }
-    return cost + fabs(totalP - demand) * 250.0;
+double evalELD(const vector<double>& P, double dem, double& cost, double& tot) {
+    cost = tot = 0;
+    for (int i=0; i<5; i++) { tot += P[i]; cost += ca[i]*P[i]*P[i] + cb[i]*P[i] + cc[i]; }
+    return cost + fabs(tot - dem) * 250.0;
 }
 
 int main() {
     srand(42);
-    cout << "====================================================\n";
-    cout << " Q39: Economic Load Dispatch (PSO)\n";
-    cout << "====================================================\n";
-    cout << "Enter electricity demand in MW (400-900, or 1 for default 650 MW): ";
+    double dem; cout << "Enter demand MW (400-900, or 1 for 650): ";
+    if (!(cin >> dem) || dem <= 0) { cout << "Invalid.\n"; return 1; }
+    if (dem == 1) dem = 650;
 
-    double demand;
-    while (!(cin >> demand) || demand <= 0) {
-        cin.clear();
-        cin.ignore(10000, '\n');
-        cout << "Invalid input: ";
+    const int SW = 35;
+    vector<vector<double>> x(SW, vector<double>(5)), v(SW, vector<double>(5)), pb(SW, vector<double>(5));
+    vector<double> pbF(SW), gb(5); double gbF=1e9, gbC=0, gbP=0;
+
+    for (int i=0; i<SW; i++) {
+        for (int g=0; g<5; g++) { x[i][g]=pMin[g]+rnd()*(pMax[g]-pMin[g]); v[i][g]=rnd()*20-10; pb[i][g]=x[i][g]; }
+        double c=0, p=0; pbF[i]=evalELD(x[i], dem, c, p);
+        if (pbF[i]<gbF) { gbF=pbF[i]; gb=x[i]; gbC=c; gbP=p; }
     }
-    if (fabs(demand - 1.0) < 1e-6) demand = 650.0;
+    cout << "Initial Cost: $" << gbC << " (" << gbP << " MW)\n";
 
-    vector<Gen> gens = {
-        {50, 200, 0.008, 7.0, 100},
-        {40, 180, 0.010, 6.5, 120},
-        {60, 250, 0.006, 7.5, 150},
-        {30, 150, 0.012, 6.0, 90},
-        {50, 220, 0.007, 7.2, 110}
-    };
-
-    const int SWARM = 40, MAX_ITER = 150;
-    vector<vector<double>> pos(SWARM, vector<double>(N_GEN));
-    vector<vector<double>> vel(SWARM, vector<double>(N_GEN));
-    vector<vector<double>> pBest(SWARM, vector<double>(N_GEN));
-    vector<double> pBestFit(SWARM);
-    vector<double> gBest(N_GEN);
-    double gBestFit = 1e18, gCost = 0, gPow = 0;
-
-    for (int i = 0; i < SWARM; i++) {
-        for (int g = 0; g < N_GEN; g++) {
-            pos[i][g] = gens[g].pMin + rand01() * (gens[g].pMax - gens[g].pMin);
-            vel[i][g] = (rand01() * 2.0 - 1.0) * 15.0;
-            pBest[i][g] = pos[i][g];
-        }
-        double c = 0, p = 0;
-        pBestFit[i] = evalELD(pos[i], gens, demand, c, p);
-        if (pBestFit[i] < gBestFit) { gBestFit = pBestFit[i]; gBest = pos[i]; gCost = c; gPow = p; }
-    }
-
-    cout << "\nInitial gBest Power: " << fixed << setprecision(2) << gPow << " MW | Cost: $" << gCost << "\n\n";
-    for (int it = 1; it <= MAX_ITER; it++) {
-        double w = 0.75 - 0.35 * ((double)it / MAX_ITER);
-        for (int i = 0; i < SWARM; i++) {
-            for (int g = 0; g < N_GEN; g++) {
-                vel[i][g] = w * vel[i][g] + 1.5 * rand01() * (pBest[i][g] - pos[i][g])
-                                          + 1.5 * rand01() * (gBest[g] - pos[i][g]);
-                pos[i][g] += vel[i][g];
-                if (pos[i][g] < gens[g].pMin) { pos[i][g] = gens[g].pMin; vel[i][g] = 0; }
-                if (pos[i][g] > gens[g].pMax) { pos[i][g] = gens[g].pMax; vel[i][g] = 0; }
+    for (int it=1; it<=120; it++) {
+        for (int i=0; i<SW; i++) {
+            for (int g=0; g<5; g++) {
+                v[i][g] = 0.7*v[i][g] + 1.5*rnd()*(pb[i][g]-x[i][g]) + 1.5*rnd()*(gb[g]-x[i][g]);
+                x[i][g] = max(pMin[g], min(pMax[g], x[i][g] + v[i][g]));
             }
-            double c = 0, p = 0;
-            double fit = evalELD(pos[i], gens, demand, c, p);
-            if (fit < pBestFit[i]) {
-                pBestFit[i] = fit; pBest[i] = pos[i];
-                if (fit < gBestFit) { gBestFit = fit; gBest = pos[i]; gCost = c; gPow = p; }
-            }
+            double c=0, p=0; double f = evalELD(x[i], dem, c, p);
+            if (f < pbF[i]) { pbF[i]=f; pb[i]=x[i]; if (f<gbF) { gbF=f; gb=x[i]; gbC=c; gbP=p; } }
         }
-        if (it == 1 || it % 30 == 0 || it == MAX_ITER) {
-            cout << "Iter " << setw(3) << it << " | gBest Power: " << fixed << setprecision(2)
-                 << gPow << " MW | Cost: $" << gCost << "\n";
-        }
+        if (it % 30 == 0) cout << "Iter " << it << " | Power: " << gbP << " MW | Cost: $" << gbC << "\n";
     }
-
-    cout << "\n=== Minimum-Cost Power Generation Schedule ===\n";
-    for (int g = 0; g < N_GEN; g++) {
-        cout << "  Generator " << (g + 1) << ": " << fixed << setprecision(2) << gBest[g] << " MW\n";
-    }
-    cout << "Total Power Output    : " << gPow << " MW (Demand = " << demand << " MW)\n";
-    cout << "Total Generation Cost : $" << gCost << "\n";
-
+    cout << "Power Outputs: "; for (double p : gb) cout << p << " ";
+    cout << "\nTotal Power: " << gbP << " MW | Generation Cost: $" << gbC << "\n";
     return 0;
 }
